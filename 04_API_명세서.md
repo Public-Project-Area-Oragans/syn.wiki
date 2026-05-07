@@ -282,15 +282,15 @@ Stripe Webhook 수신 (내부 전용)
 
 ---
 
-## 4.5 GDPR 도메인
+## 4.5 사용자 데이터 권리 (GDPR/CCPA)
 
-### POST /gdpr/data-export
+### POST /me/data-export
 
 데이터 내보내기 요청
 
 ```json
 // Request
-{ "format": "json" }
+{ "format": "obsidian-zip", "scope": "all" }
 
 // Response 202
 {
@@ -302,13 +302,13 @@ Stripe Webhook 수신 (내부 전용)
 }
 ```
 
-### GET /gdpr/data-export/{jobId}
+### GET /me/data-export/{jobId}
 
 내보내기 상태 조회
 
-### DELETE /gdpr/account
+### DELETE /me/account
 
-계정 삭제 요청 (30일 유예)
+계정 삭제 요청 (30일 유예, GDPR Article 17)
 
 ---
 
@@ -348,7 +348,7 @@ Stripe Webhook 수신 (내부 전용)
 
 노트 상세 조회
 
-### PUT /notes/{id}
+### PATCH /notes/{id}
 
 노트 수정 (위키링크 자동 갱신)
 
@@ -400,7 +400,7 @@ GET /notes/search?q=머신러닝&tags=AI&sort=relevance
 
 덱 목록 조회
 
-### PUT /decks/{id}
+### PATCH /decks/{id}
 
 덱 수정
 
@@ -426,7 +426,7 @@ GET /notes/search?q=머신러닝&tags=AI&sort=relevance
 
 덱 내 카드 목록
 
-### PUT /cards/{id}
+### PATCH /cards/{id}
 
 카드 수정
 
