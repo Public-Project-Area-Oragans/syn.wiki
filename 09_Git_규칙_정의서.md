@@ -18,7 +18,10 @@ main (production-ready)
 ├── fix/CARD-003-srs-calculation
 ├── hotfix/SEC-001-rls-bypass
 ├── docs/update-api-spec
-└── chore/upgrade-spring-boot
+├── chore/upgrade-spring-boot
+├── feature/COMM-001-study-group
+├── feature/GAME-001-xp-system
+├── feature/NOTI-001-push-notification
 ```
 
 ### 1.2 브랜치 명명 규칙
@@ -113,8 +116,19 @@ gitGraph
 | `infra` | 인프라/배포 |
 | `ui` | 프론트엔드 UI |
 | `api` | API Gateway |
+| `community` | 커뮤니티 (COMM) |
+| `gamification` | 게이미피케이션 (GAME) |
+| `notification` | 알림 (NOTI) |
 
-### 2.4 커밋 메시지 예시
+### 2.4 도메인별 커밋 타입 예시
+
+| 커밋 타입 | 설명 | 예시 |
+|-----------|------|------|
+| `feat(community)` | 커뮤니티 기능 | `feat(community): add study group CRUD` |
+| `feat(gamification)` | 게이미피케이션 기능 | `feat(gamification): implement XP system` |
+| `feat(notification)` | 알림 기능 | `feat(notification): add FCM push` |
+
+### 2.5 커밋 메시지 예시
 
 ```
 feat(note): add wikilink auto-completion
@@ -143,7 +157,7 @@ tokens are no longer accepted. All clients must
 use authorization code flow with PKCE.
 ```
 
-### 2.5 커밋 규칙
+### 2.6 커밋 규칙
 
 - 제목(subject): 50자 이내, 영문 소문자 시작, 마침표 없음
 - 본문(body): 72자 줄바꿈, "무엇"보다 "왜" 설명
@@ -335,3 +349,4 @@ node_modules/
 | 버전 | 날짜 | 작성자 | 변경 내용 |
 |------|------|--------|-----------|
 | v1.0 | 2026-05-07 | Synapse Team | 초안 작성 |
+| v1.1 | 2026-05-08 | Synapse Team | Community/Gamification/Notification 브랜치 예시 추가, 도메인 Scope(community/gamification/notification) 및 커밋 타입 예시 추가 |

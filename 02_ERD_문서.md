@@ -142,7 +142,6 @@ erDiagram
         uuid user_id FK
         varchar(20) theme "light|dark|system"
         varchar(10) language "ko|en|ja"
-        jsonb notification_prefs
         jsonb review_prefs
         timestamptz updated_at
     }
@@ -163,6 +162,7 @@ erDiagram
     users ||--o{ mfa_credentials : "secures with"
     users ||--o{ refresh_tokens : "sessions"
     users ||--|| user_settings : "configures"
+    %% 알림 설정은 notification_preferences 테이블로 이관 (Notification Service 소유)
     users ||--o{ data_export_jobs : "exports"
     tenant_members }o--|| users : "belongs to"
 ```
@@ -410,6 +410,276 @@ erDiagram
     }
 ```
 
+### 2.2.7 커뮤니티 도메인
+
+```mermaid
+erDiagram
+    study_groups {
+        uuid id PK
+        uuid tenant_id FK
+        varchar(200) name
+        text description
+        uuid owner_user_id FK
+        int max_members "DEFAULT 30"
+        varchar(20) join_type "open|approval|invite"
+        varchar(20) status "active|archived|suspended"
+        varchar(512) avatar_url
+        timestamptz created_at
+        timestamptz updated_at
+        timestamptz deleted_at
+    }
+
+    study_group_members {
+        uuid id PK
+        uuid group_id FK
+        uuid user_id FK
+        uuid tenant_id FK
+        varchar(20) role "owner|admin|member"
+        varchar(20) status "active|invited|banned"
+        timestamptz joined_at
+        timestamptz created_at
+    }
+
+    shared_decks {
+        uuid id PK
+        uuid tenant_id FK
+        uuid deck_id FK
+        uuid shared_by_user_id FK
+        varchar(20) share_type "public|group|link"
+        uuid target_group_id FK "nullable"
+        varchar(20) share_token "nullable, 12-char base62, set only when share_type=link"
+        boolean allow_copy
+        int download_count "DEFAULT 0"
+        numeric(3_2) rating_avg
+        int rating_count "DEFAULT 0"
+        varchar(20) status "active|reported|removed"
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    shared_deck_ratings {
+        uuid id PK
+        uuid tenant_id FK
+        uuid shared_deck_id FK
+        uuid user_id FK
+        int rating "1-5"
+        text comment "nullable"
+        timestamptz created_at
+    }
+
+    shared_notes {
+        uuid id PK
+        uuid tenant_id FK
+        uuid note_id FK
+        uuid shared_by_user_id FK
+        varchar(20) share_type "public|group|link"
+        uuid target_group_id FK "nullable"
+        varchar(20) share_token "nullable, 12-char base62"
+        boolean allow_copy
+        varchar(20) status "active|reported|removed"
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    deck_copies {
+        uuid id PK
+        uuid tenant_id FK
+        uuid original_shared_deck_id FK
+        uuid copied_deck_id FK
+        uuid user_id FK
+        timestamptz created_at
+    }
+
+    reports {
+        uuid id PK
+        uuid tenant_id FK
+        uuid reporter_user_id FK
+        varchar(50) target_type "shared_deck|shared_note|study_group|user"
+        uuid target_id
+        varchar(50) reason "spam|abuse|inappropriate|copyright|other"
+        text description
+        varchar(20) status "pending|reviewed|resolved|dismissed"
+        uuid reviewed_by_user_id FK
+        timestamptz reviewed_at
+        varchar(50) action_taken "nullable"
+        timestamptz created_at
+    }
+
+    study_groups ||--o{ study_group_members : "has members"
+    study_groups }o--|| users : "owned by"
+    study_group_members }o--|| users : "belongs to"
+    shared_decks }o--|| card_decks : "shares"
+    shared_decks }o--|| users : "shared by"
+    shared_decks }o--o| study_groups : "shared to group"
+    shared_deck_ratings }o--|| shared_decks : "rates"
+    shared_deck_ratings }o--|| users : "rated by"
+    shared_notes }o--|| notes : "shares"
+    shared_notes }o--|| users : "shared by"
+    shared_notes }o--o| study_groups : "shared to group"
+    deck_copies }o--|| shared_decks : "copied from"
+    deck_copies }o--|| users : "copied by"
+    reports }o--|| users : "reported by"
+    reports }o--o| users : "reviewed by"
+```
+
+> **MVP 제외 항목**: `shared_notes.allow_edit` — OT/CRDT 기반 협업 편집이 필요하므로 Phase 3+ 이후 구현 예정.
+
+### 2.2.8 게이미피케이션 도메인
+
+```mermaid
+erDiagram
+    user_profiles_gamification {
+        uuid id PK
+        uuid user_id FK
+        uuid tenant_id FK
+        int level "DEFAULT 1"
+        bigint total_xp "DEFAULT 0"
+        int current_streak "DEFAULT 0"
+        int longest_streak "DEFAULT 0"
+        varchar(50) title "nullable"
+        varchar(50) avatar_frame "nullable"
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    xp_events {
+        uuid id PK
+        uuid user_id FK
+        uuid tenant_id FK
+        varchar(50) event_type "review_complete|note_create|card_create|streak_bonus|group_activity|deck_share|first_review|perfect_session"
+        int xp_amount
+        uuid source_id "nullable"
+        varchar(50) source_type "nullable"
+        timestamptz created_at
+    }
+
+    badges {
+        uuid id PK
+        varchar(50) code UK
+        varchar(100) name
+        text description
+        varchar(512) icon_url
+        varchar(20) category "learning|social|streak|milestone"
+        jsonb criteria_json "schema: {type: threshold|count|streak, field: string, value: number, period: all|weekly|monthly}"
+        int xp_reward "DEFAULT 0"
+        timestamptz created_at
+    }
+
+    user_badges {
+        uuid id PK
+        uuid user_id FK
+        uuid tenant_id FK
+        uuid badge_id FK
+        timestamptz earned_at
+        timestamptz created_at
+    }
+
+    level_definitions {
+        uuid id PK
+        int level_number UK
+        bigint required_xp
+        varchar(50) title
+        jsonb rewards_json "nullable"
+        timestamptz created_at
+    }
+
+    leaderboards {
+        uuid id PK
+        uuid tenant_id FK
+        uuid group_id "nullable"
+        varchar(20) scope "global|group|weekly|monthly"
+        date period_start
+        date period_end
+        timestamptz created_at
+    }
+
+    leaderboard_entries {
+        uuid id PK
+        uuid leaderboard_id FK
+        uuid user_id FK
+        uuid tenant_id FK
+        bigint score
+        int rank
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    user_profiles_gamification ||--|| users : "extends"
+    xp_events }o--|| users : "earned by"
+    user_badges }o--|| users : "awarded to"
+    user_badges }o--|| badges : "instance of"
+    leaderboard_entries }o--|| leaderboards : "part of"
+    leaderboard_entries }o--|| users : "ranked user"
+```
+
+> **리더보드 스코프 주의**: `global` 스코프는 테넌트 전체 기준이며 RLS 정책을 준수합니다 (타 테넌트 데이터 노출 없음).
+
+### 2.2.9 알림 도메인
+
+```mermaid
+erDiagram
+    notification_templates {
+        uuid id PK
+        varchar(50) code UK
+        varchar(500) title_template
+        text body_template
+        varchar(20) channel "push|email|in_app"
+        varchar(50) category
+        timestamptz created_at
+    }
+
+    notifications {
+        uuid id PK
+        uuid user_id FK
+        uuid tenant_id FK
+        varchar(50) template_code
+        varchar(500) title
+        text body
+        varchar(20) channel "push|email|in_app"
+        varchar(50) category "review_reminder|share|group|achievement|system"
+        jsonb data_json
+        boolean is_read "DEFAULT false"
+        timestamptz read_at "nullable"
+        timestamptz created_at
+    }
+
+    notification_preferences {
+        uuid id PK
+        uuid user_id FK
+        uuid tenant_id FK
+        varchar(50) category
+        boolean push_enabled "DEFAULT true"
+        boolean email_enabled "DEFAULT true"
+        boolean in_app_enabled "DEFAULT true"
+        time quiet_hours_start "nullable"
+        time quiet_hours_end "nullable"
+        timestamptz updated_at
+    }
+
+    device_tokens {
+        uuid id PK
+        uuid user_id FK
+        uuid tenant_id FK
+        varchar(20) platform "ios|android|web"
+        varchar(512) token
+        boolean is_active "DEFAULT true"
+        timestamptz last_used_at
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    notifications }o--|| users : "sent to"
+    notifications }o--|| notification_templates : "based on"
+    notification_preferences }o--|| users : "configured by"
+    device_tokens }o--|| users : "registered by"
+```
+
+> **data_json 예시**:
+> - `review_reminder`: `{"dueCount": 15, "deckName": "프로그래밍"}`
+> - `share`: `{"sharedBy": "김시냅스", "deckTitle": "ML기초"}`
+> - `achievement`: `{"badgeCode": "STREAK_7", "badgeName": "일주일 전사"}`
+> - `group`: `{"groupName": "ML스터디", "action": "new_member"}`
+
 ---
 
 ## 2.3 인덱스 설계 규칙
@@ -435,6 +705,22 @@ uq_{table}_{columns}
 | audit_logs | idx_audit_tenant_time | (tenant_id, created_at DESC) | B-tree |
 | semantic_cache | idx_semantic_cache_hash | (tenant_id, query_hash) | B-tree |
 | semantic_cache | idx_semantic_cache_vec | (query_embedding) | HNSW (m=16, ef=64) |
+| study_groups | idx_study_groups_tenant | (tenant_id, status, created_at DESC) | B-tree |
+| study_groups | idx_study_groups_owner | (tenant_id, owner_user_id) | B-tree |
+| study_group_members | idx_sgm_group | (tenant_id, group_id, status) | B-tree |
+| study_group_members | idx_sgm_user | (tenant_id, user_id, status) | B-tree |
+| uq_sgm_group_user | uq_study_group_members_group_user | (group_id, user_id) | UNIQUE |
+| shared_decks | idx_shared_decks_tenant | (tenant_id, share_type, status) | B-tree |
+| shared_decks | idx_shared_decks_group | (tenant_id, target_group_id, status) | B-tree |
+| shared_decks | idx_shared_decks_token | (share_token) WHERE share_token IS NOT NULL | B-tree |
+| shared_notes | idx_shared_notes_tenant | (tenant_id, share_type, status) | B-tree |
+| shared_notes | idx_shared_notes_token | (share_token) WHERE share_token IS NOT NULL | B-tree |
+| reports | idx_reports_tenant_status | (tenant_id, status, created_at DESC) | B-tree |
+| xp_events | idx_xp_events_user | (tenant_id, user_id, created_at DESC) | B-tree |
+| user_badges | idx_user_badges_user | (tenant_id, user_id, earned_at DESC) | B-tree |
+| leaderboard_entries | idx_lb_entries_leaderboard | (leaderboard_id, rank ASC) | B-tree |
+| notifications | idx_notifications_user | (tenant_id, user_id, is_read, created_at DESC) | B-tree |
+| device_tokens | idx_device_tokens_user | (tenant_id, user_id, is_active) | B-tree |
 
 ### 파티셔닝 전략
 
@@ -486,6 +772,64 @@ SET LOCAL app.current_user_id = 'user-uuid-here';
 SET LOCAL app.current_role = 'member';
 ```
 
+### 커뮤니티 도메인 RLS 정책
+
+```sql
+-- shared_decks: tenant_id 격리 + share_type 기반 접근 제어
+ALTER TABLE shared_decks ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY shared_decks_access ON shared_decks
+    FOR SELECT
+    USING (
+        tenant_id = current_setting('app.current_tenant_id')::uuid
+        AND status = 'active'
+        AND (
+            -- public: 테넌트 내 전체 접근
+            share_type = 'public'
+            -- group: 그룹 멤버만 접근
+            OR (share_type = 'group' AND EXISTS (
+                SELECT 1 FROM study_group_members sgm
+                WHERE sgm.group_id = shared_decks.target_group_id
+                  AND sgm.user_id = current_setting('app.current_user_id')::uuid
+                  AND sgm.status = 'active'
+            ))
+            -- link: share_token 일치 시 접근 (애플리케이션 레벨에서 토큰 검증)
+            OR share_type = 'link'
+            -- 공유자 본인은 항상 접근 가능
+            OR shared_by_user_id = current_setting('app.current_user_id')::uuid
+        )
+    );
+
+-- study_groups: tenant_id 격리 + 멤버 가시성
+ALTER TABLE study_groups ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY study_groups_access ON study_groups
+    FOR SELECT
+    USING (
+        tenant_id = current_setting('app.current_tenant_id')::uuid
+        AND (
+            join_type = 'open'
+            OR owner_user_id = current_setting('app.current_user_id')::uuid
+            OR EXISTS (
+                SELECT 1 FROM study_group_members sgm
+                WHERE sgm.group_id = study_groups.id
+                  AND sgm.user_id = current_setting('app.current_user_id')::uuid
+                  AND sgm.status = 'active'
+            )
+        )
+    );
+
+-- notifications: user_id + tenant_id 격리
+ALTER TABLE notifications ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY notifications_user_isolation ON notifications
+    FOR ALL
+    USING (
+        tenant_id = current_setting('app.current_tenant_id')::uuid
+        AND user_id = current_setting('app.current_user_id')::uuid
+    );
+```
+
 ---
 
 ## 2.5 데이터 흐름 요약
@@ -504,6 +848,51 @@ SET LOCAL app.current_role = 'member';
          → cards UPDATE (SM-2 계산)
          → review_sessions UPDATE
          → usage_counters INCREMENT (Kafka)
+         → Kafka: card.reviewed 발행
+
+[커뮤니티 도메인]
+덱 공유   → shared_decks INSERT
+         → Kafka: community.deck.shared 발행
+         → Notification Service: 그룹 멤버 알림 생성 (group share_type 시)
+
+노트 공유 → shared_notes INSERT
+         → Kafka: community.note.shared 발행
+
+덱 복사   → Community Service → Card Service 내부 API (POST /internal/decks/copy)
+         → deck_copies INSERT
+         → shared_decks.download_count INCREMENT
+
+그룹 생성 → study_groups INSERT
+         → study_group_members INSERT (owner)
+         → Kafka: community.group.created 발행
+
+신고 접수 → reports INSERT (중복 신고 방지 + 일 10건 제한 적용)
+         → Kafka: community.report.created 발행
+
+[게이미피케이션 도메인]
+XP 적립   → xp_events INSERT
+         → user_profiles_gamification.total_xp UPDATE
+         → 레벨 상승 판정 → level_definitions 조회
+         → 배지 판정 (criteria_json 동기 평가)
+         → Kafka: gamification.xp.earned 발행
+         → Kafka: gamification.badge.earned 발행 (배지 획득 시)
+         → Kafka: gamification.level.up 발행 (레벨 업 시)
+
+리더보드  → Cron Job (주간/월간 자동 생성) → leaderboards INSERT
+         → leaderboard_entries UPSERT
+         → Redis Sorted Set 캐시 갱신
+
+스트릭 관리 → daily Cron Job → current_streak 리셋 (어제 활동 없는 경우)
+           → Kafka: gamification.xp.earned (streak_bonus 이벤트)
+
+[알림 도메인]
+알림 생성 → Kafka consumer (card.review.due, gamification.*, community.*)
+         → notification_preferences 조회 (quiet_hours, 채널 설정)
+         → notifications INSERT
+         → FCM/APNs 발송 (push 채널)
+         → AWS SES 발송 (email 채널, P1)
+
+로그아웃  → device_tokens.is_active = false (해당 기기 토큰 비활성화)
 ```
 
 ---
